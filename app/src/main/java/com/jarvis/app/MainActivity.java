@@ -59,6 +59,43 @@ public class MainActivity extends Activity {
             if (words != null && !words.isEmpty()) { question.setText(words.get(0)); ask(words.get(0)); }
         }
     }
+    private String findModel(String api) throws Exception {
+        String best = null, token = "";
+        int bestScore = -1;
+        do {
+            String url = "https://generativelanguage.googleapis.com/v1beta/models?pageSize=1000";
+            if (!token.isEmpty()) url += "&pageToken=" + java.net.URLEncoder.encode(token, "UTF-8");
+            HttpURLConnection c = (HttpURLConnection)new URL(url).openConnection();
+            try {
+                c.setConnectTimeout(15000); c.setReadTimeout(20000);
+                c.setRequestProperty("x-goog-api-key", api);
+                int status = c.getResponseCode();
+                if (status != 200) throw new IOException("Erreur Gemini HTTP " + status);
+                StringBuilder s = new StringBuilder();
+                try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(), "UTF-8"))) {
+                    String line; while ((line = br.readLine()) != null) s.append(line);
+                }
+                JSONObject data = new JSONObject(s.toString());
+                JSONArray models = data.optJSONArray("models");
+                if (models != null) for (int i = 0; i < models.length(); i++) {
+                    JSONObject m = models.getJSONObject(i);
+                    JSONArray methods = m.optJSONArray("supportedGenerationMethods");
+                    boolean supported = false;
+                    if (methods != null) for (int j = 0; j < methods.length(); j++)
+                        if ("generateContent".equals(methods.optString(j))) supported = true;
+                    String name = m.optString("name");
+                    if (!supported || !name.startsWith("models/gemini-") || name.contains("embedding") || name.contains("image") || name.contains("audio") || name.contains("tts") || name.contains("live")) continue;
+                    int score = name.contains("flash") ? 10 : 0;
+                    if (!name.contains("preview") && !name.contains("experimental") && !name.contains("exp")) score += 20;
+                    if (name.contains("2.5")) score += 1;
+                    if (score > bestScore) { best = name; bestScore = score; }
+                }
+                token = data.optString("nextPageToken", "");
+            } finally { c.disconnect(); }
+        } while (!token.isEmpty());
+        if (best == null) throw new IOException("Erreur Gemini : aucun modèle texte disponible.");
+        return best;
+    }
     private void ask(String prompt) {
         String api = key.getText().toString().trim();
         if (api.isEmpty() || prompt.isEmpty()) { answer.setText("Ajoute une clé API et une question."); return; }
@@ -66,7 +103,7 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
-                c = (HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent").openConnection();
+                c = (HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/" + findModel(api) + ":generateContent").openConnection();
                 c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(60000);
                 c.setRequestProperty("Content-Type","application/json");
                 c.setRequestProperty("x-goog-api-key",api); c.setDoOutput(true);
