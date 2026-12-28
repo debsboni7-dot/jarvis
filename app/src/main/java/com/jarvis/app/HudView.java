@@ -33,10 +33,11 @@ public class HudView extends View {
         for(int i=0;i<n;i++) {
             float cx=left+12+spacing*(i+.5f);
             if(i>0) line(c,cx-spacing+rad,cy,cx-rad,cy,dim,3);
-            boolean active=i<=stepIndex;
+            boolean active=i==Math.min(n-1,stepIndex);
             int col=active?cyan:blue;
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(col);
-            float wobble=active?(float)Math.sin(t*5)*2:0;
+            float wobble=active?(float)Math.sin(t*5)*4:0;
+            if(active) { p.setStyle(Paint.Style.STROKE); p.setColor(cyan); p.setStrokeWidth(2); c.drawCircle(cx,cy,rad*1.25f+wobble,p); }
             if("wave".equals(visualType)) {
                 Path wave=new Path();
                 for(int j=0;j<=40;j++) {
