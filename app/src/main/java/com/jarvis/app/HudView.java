@@ -13,6 +13,50 @@ public class HudView extends View {
     private String reportStep="";
     private int stepIndex=0, stepCount=0;
     private long stepStarted=0;
+    private String visualType="flow", visualTitle="";
+    private org.json.JSONArray nodes;
+    public void setVisual(String type, String title, org.json.JSONArray items) {
+        visualType=type; visualTitle=title; nodes=items; postInvalidateOnAnimation();
+    }
+    private void diagram(Canvas c,float w,float h,float t) {
+        if(nodes==null || nodes.length()==0) return;
+        int n=Math.min(nodes.length(),5);
+        float left=w*.07f,right=w*.93f,top=h*.18f,bottom=h*.78f;
+        p.setStyle(Paint.Style.FILL); p.setColor(0xff081b30);
+        c.drawRoundRect(left,top,right,bottom,14,14,p);
+        p.setColor(cyan); p.setTextAlign(Paint.Align.CENTER); p.setTextSize(Math.min(22,w*.045f));
+        String title=visualTitle;
+        if(p.measureText(title)>right-left-16) p.setTextSize(p.getTextSize()*(right-left-16)/p.measureText(title));
+        c.drawText(title,w/2,top+26,p);
+        float cy=(top+bottom)/2+10, spacing=(right-left-24)/n;
+        float rad=Math.min(spacing*.36f,(bottom-top)*.20f);
+        for(int i=0;i<n;i++) {
+            float cx=left+12+spacing*(i+.5f);
+            if(i>0) line(c,cx-spacing+rad,cy,cx-rad,cy,dim,3);
+            boolean active=i<=stepIndex;
+            int col=active?cyan:blue;
+            p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(col);
+            float wobble=active?(float)Math.sin(t*5)*2:0;
+            if("timeline".equals(visualType)) {
+                c.drawCircle(cx,cy,rad*.45f+wobble,p);
+            } else if("geometry".equals(visualType)) {
+                Path shape=new Path(); shape.moveTo(cx,cy-rad); shape.lineTo(cx+rad,cy+rad*.7f); shape.lineTo(cx-rad,cy+rad*.7f); shape.close(); c.drawPath(shape,p);
+            } else if("molecule".equals(visualType) || "cell".equals(visualType)) {
+                c.drawCircle(cx,cy,rad+wobble,p); c.drawCircle(cx,cy,rad*.36f,p);
+                for(int j=0;j<4;j++) { double ang=j*Math.PI/2+t*.4; c.drawCircle(cx+(float)Math.cos(ang)*rad*.65f,cy+(float)Math.sin(ang)*rad*.65f,rad*.12f,p); }
+            } else if("orbit".equals(visualType) || "wave".equals(visualType)) {
+                c.drawCircle(cx,cy,rad,p); c.drawCircle(cx+(float)Math.cos(t)*rad*.7f,cy+(float)Math.sin(t)*rad*.7f,rad*.18f,p);
+            } else {
+                c.drawRoundRect(cx-rad,cy-rad*.7f,cx+rad,cy+rad*.7f,8,8,p);
+            }
+            p.setStyle(Paint.Style.FILL); p.setColor(col); p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(Math.min(18,spacing*.18f));
+            String label=nodes.optString(i,"");
+            if(p.measureText(label)>spacing-4) p.setTextSize(p.getTextSize()*(spacing-4)/p.measureText(label));
+            c.drawText(label,cx,cy+rad+22,p);
+        }
+        p.setStyle(Paint.Style.FILL);
+    }
     public void setReport(String text, int index, int count) {
         reportStep=text; stepIndex=index; stepCount=count; stepStarted=SystemClock.uptimeMillis(); postInvalidateOnAnimation();
     }
@@ -85,6 +129,7 @@ public class HudView extends View {
         c.drawText("J A R V I S  /  HUD",x,h*.055f,p);
         p.setColor(cyan); p.setTextSize(14); p.setTextAlign(Paint.Align.CENTER);
         c.drawText(speaking?"JARVIS • PARLE":thinking?"JARVIS • REFLEXION":"JARVIS • EN VEILLE",x,h-12,p);
+        diagram(c,w,h,t);
         if (stepCount > 0) {
             float top=h*.88f;
             p.setStyle(Paint.Style.FILL); p.setColor(0xff081d32);
