@@ -9,6 +9,8 @@ public class HudView extends View {
     private final Paint p = new Paint(1);
     private final int cyan=0xff50eaff, blue=0xff237cff, dim=0xff164966;
     private boolean speaking=false;
+    private boolean thinking=false;
+    public void setThinking(boolean value) { thinking=value; postInvalidateOnAnimation(); }
     public HudView(Context c, AttributeSet a) { super(c,a); }
     public void setSpeaking(boolean value) { speaking=value; postInvalidateOnAnimation(); }
     private void line(Canvas c,float x,float y,float X,float Y,int color,float w) {
@@ -75,7 +77,7 @@ public class HudView extends View {
         p.setColor(cyan); p.setTextSize(Math.min(w*.035f,18)); p.setTextAlign(Paint.Align.CENTER);
         c.drawText("J A R V I S  /  HUD",x,h*.055f,p);
         p.setColor(cyan); p.setTextSize(14); p.setTextAlign(Paint.Align.CENTER);
-        c.drawText(speaking?"JARVIS • PARLE":"JARVIS • EN VEILLE",x,h-12,p);
+        c.drawText(speaking?"JARVIS • PARLE":thinking?"JARVIS • REFLEXION":"JARVIS • EN VEILLE",x,h-12,p);
         postInvalidateOnAnimation();
     }
 }
