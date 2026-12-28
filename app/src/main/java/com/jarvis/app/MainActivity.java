@@ -24,6 +24,29 @@ public class MainActivity extends Activity {
     private JSONArray report;
     private int reportIndex;
     private String reportId;
+    private void showSources(JSONObject candidate) {
+        JSONObject meta = candidate.optJSONObject("groundingMetadata");
+        JSONArray chunks = meta == null ? null : meta.optJSONArray("groundingChunks");
+        StringBuilder links = new StringBuilder();
+        java.util.ArrayList<String> urls = new java.util.ArrayList<>();
+        if (chunks != null) for (int i=0;i<chunks.length();i++) {
+            JSONObject chunk=chunks.optJSONObject(i);
+            JSONObject web=chunk==null?null:chunk.optJSONObject("web");
+            if(web==null) continue;
+            String uri=web.optString("uri","");
+            if(!uri.startsWith("https://") && !uri.startsWith("http://")) continue;
+            if(urls.contains(uri)) continue;
+            urls.add(uri);
+            links.append("\n").append(web.optString("title","Source")).append(" : ").append(uri);
+        }
+        if (urls.isEmpty()) {
+            answer.append("\nAucune source web vérifiable fournie par Gemini.");
+        } else {
+            answer.append("\n\nSources web :").append(links.toString());
+            android.text.util.Linkify.addLinks(answer, android.text.util.Linkify.WEB_URLS);
+            answer.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
+        }
+    }
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_main);
@@ -172,10 +195,11 @@ public class MainActivity extends Activity {
                 c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(60000);
                 c.setRequestProperty("Content-Type","application/json");
                 c.setRequestProperty("x-goog-api-key",api); c.setDoOutput(true);
-                String instruction = "Ajoute au JSON un objet visual avec type, title et nodes (tableau de 1 a 5 libelles courts). Types : cell (biologie), molecule (chimie), orbit (astronomie), wave (ondes), geometry (geometrie), timeline (histoire), flow (processus general). Schema pedagogique simplifie adapte au sujet. Reponds en français sous forme JSON uniquement : {\"steps\":[{\"display\":\"texte court à afficher\",\"voice\":\"phrase à prononcer\"}]}. Pour un calcul, présente les opérations successives puis le résultat final, avec les expressions et nombres dans display. Pour les autres demandes, fais des étapes courtes et pertinentes. Ne fournis pas de raisonnement interne privé ; seulement les étapes de calcul ou les faits utiles. Demande : ";
+                String instruction = "Ajoute au JSON un objet visual avec type, title et nodes (tableau de 1 a 5 libelles courts). Types : cell (biologie), molecule (chimie), orbit (astronomie), wave (ondes), geometry (geometrie), timeline (histoire), flow (processus general). Schema pedagogique simplifie adapte au sujet. Reponds en français sous forme JSON uniquement : {\"steps\":[{\"display\":\"texte court à afficher\",\"voice\":\"phrase à prononcer\"}]}. Pour un calcul, présente les opérations successives puis le résultat final, avec les expressions et nombres dans display. Pour les autres demandes, fais des étapes courtes et pertinentes. Ne fournis pas de raisonnement interne privé ; seulement les étapes de calcul ou les faits utiles. Utilise la recherche Google pour les informations récentes ou demandant des sources. N’invente pas de liens. Demande : ";
                 JSONObject part = new JSONObject().put("text",instruction + prompt);
                 JSONObject content = new JSONObject().put("parts",new JSONArray().put(part));
-                JSONObject body = new JSONObject().put("contents",new JSONArray().put(content));
+                JSONObject body = new JSONObject().put("contents",new JSONArray().put(content))
+                    .put("tools",new JSONArray().put(new JSONObject().put("google_search",new JSONObject())));
                 try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes("UTF-8")); }
                 int status = c.getResponseCode();
                 if (status != 200) throw new IOException("Erreur Gemini HTTP " + status);
@@ -188,7 +212,7 @@ public class MainActivity extends Activity {
                 StringBuilder reply = new StringBuilder();
                 for (int n=0;n<parts.length();n++) reply.append(parts.getJSONObject(n).optString("text",""));
                 String result = reply.toString();
-                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); present(result); });
+                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); present(result); showSources(candidate); });
             } catch (Exception e) {
                 String error = e instanceof IOException && e.getMessage()!=null && e.getMessage().startsWith("Erreur Gemini") ? e.getMessage() : "Erreur de connexion ou de réponse Gemini.";
                 runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); answer.setText(error); });
