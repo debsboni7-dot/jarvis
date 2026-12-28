@@ -10,6 +10,11 @@ public class HudView extends View {
     private final int cyan=0xff50eaff, blue=0xff237cff, dim=0xff164966;
     private boolean speaking=false;
     private boolean thinking=false;
+    private String reportStep="";
+    private int stepIndex=0, stepCount=0;
+    public void setReport(String text, int index, int count) {
+        reportStep=text; stepIndex=index; stepCount=count; postInvalidateOnAnimation();
+    }
     public void setThinking(boolean value) { thinking=value; postInvalidateOnAnimation(); }
     public HudView(Context c, AttributeSet a) { super(c,a); }
     public void setSpeaking(boolean value) { speaking=value; postInvalidateOnAnimation(); }
@@ -78,6 +83,17 @@ public class HudView extends View {
         c.drawText("J A R V I S  /  HUD",x,h*.055f,p);
         p.setColor(cyan); p.setTextSize(14); p.setTextAlign(Paint.Align.CENTER);
         c.drawText(speaking?"JARVIS • PARLE":thinking?"JARVIS • REFLEXION":"JARVIS • EN VEILLE",x,h-12,p);
+        if (stepCount > 0) {
+            float top=h*.88f;
+            p.setStyle(Paint.Style.FILL); p.setColor(0xff081d32);
+            c.drawRoundRect(w*.06f,top,w*.94f,h*.97f,8,8,p);
+            p.setColor(cyan); p.setTextAlign(Paint.Align.CENTER);
+            p.setTextSize(Math.min(w*.04f,22));
+            String label=(stepIndex+1)+"/"+stepCount+"  "+reportStep;
+            if (p.measureText(label)>w*.84f) p.setTextSize(p.getTextSize()*w*.84f/p.measureText(label));
+            c.drawText(label,x,top+(h*.09f+p.getTextSize())/2,p);
+            line(c,w*.08f,h*.975f,w*.08f+w*.84f*(stepIndex+1)/stepCount,h*.975f,cyan,3);
+        }
         postInvalidateOnAnimation();
     }
 }
