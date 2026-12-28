@@ -240,6 +240,27 @@ public class MainActivity extends Activity {
         if (best == null) throw new IOException("Erreur Gemini : aucun modèle texte disponible.");
         return best;
     }
+    private String generate(String api, String model, JSONObject body) throws Exception {
+        HttpURLConnection c = (HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/" + model + ":generateContent").openConnection();
+        try {
+            c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(60000);
+            c.setRequestProperty("Content-Type","application/json");
+            c.setRequestProperty("x-goog-api-key",api); c.setDoOutput(true);
+            try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes("UTF-8")); }
+            int status = c.getResponseCode();
+            InputStream stream = status == 200 ? c.getInputStream() : c.getErrorStream();
+            StringBuilder s = new StringBuilder();
+            if (stream != null) try (BufferedReader br = new BufferedReader(new InputStreamReader(stream,"UTF-8"))) {
+                String line; while ((line=br.readLine()) != null) s.append(line);
+            }
+            if (status != 200) {
+                String detail = "";
+                try { detail = new JSONObject(s.toString()).getJSONObject("error").optString("message",""); } catch (Exception ignored) {}
+                throw new IOException("Erreur Gemini HTTP " + status + " (" + model + ") " + detail);
+            }
+            return s.toString();
+        } finally { c.disconnect(); }
+    }
     private void ask(String prompt) {
         stopWake(); stopService(new Intent(this,WakeService.class));
         ((HudView)findViewById(R.id.hud)).setStandby(false);
@@ -250,23 +271,21 @@ public class MainActivity extends Activity {
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
-                c = (HttpURLConnection)new URL("https://generativelanguage.googleapis.com/v1beta/" + findModel(api) + ":generateContent").openConnection();
-                c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(60000);
-                c.setRequestProperty("Content-Type","application/json");
-                c.setRequestProperty("x-goog-api-key",api); c.setDoOutput(true);
+                String model = findModel(api);
                 String instruction = "Ajoute au JSON un objet visual avec type, title et nodes (tableau de 1 a 5 libelles courts). Types : cell (biologie), molecule (chimie), orbit (astronomie), wave (ondes), geometry (geometrie), timeline (histoire), flow (processus general). Schema pedagogique simplifie adapte au sujet. Reponds en français sous forme JSON uniquement : {\"steps\":[{\"display\":\"texte court à afficher\",\"voice\":\"phrase à prononcer\"}]}. Pour un calcul, présente les opérations successives puis le résultat final, avec les expressions et nombres dans display. Pour les autres demandes, fais des étapes courtes et pertinentes. Ne fournis pas de raisonnement interne privé ; seulement les étapes de calcul ou les faits utiles. Utilise la recherche Google pour les informations récentes ou demandant des sources. N’invente pas de liens. Demande : ";
                 JSONObject part = new JSONObject().put("text",instruction + prompt);
                 JSONObject content = new JSONObject().put("parts",new JSONArray().put(part));
                 JSONObject body = new JSONObject().put("contents",new JSONArray().put(content))
                     .put("tools",new JSONArray().put(new JSONObject().put("google_search",new JSONObject())));
-                try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes("UTF-8")); }
-                int status = c.getResponseCode();
-                if (status != 200) throw new IOException("Erreur Gemini HTTP " + status);
-                StringBuilder s = new StringBuilder();
-                try (BufferedReader br = new BufferedReader(new InputStreamReader(c.getInputStream(),"UTF-8"))) {
-                    String line; while ((line=br.readLine()) != null) s.append(line);
+                String response;
+                try {
+                    response = generate(api, model, body);
+                } catch (IOException first) {
+                    // Some models do not support Google Search grounding.
+                    body.remove("tools");
+                    response = generate(api, model, body);
                 }
-                JSONObject candidate = new JSONObject(s.toString()).getJSONArray("candidates").getJSONObject(0);
+                JSONObject candidate = new JSONObject(response).getJSONArray("candidates").getJSONObject(0);
                 JSONArray parts = candidate.getJSONObject("content").getJSONArray("parts");
                 StringBuilder reply = new StringBuilder();
                 for (int n=0;n<parts.length();n++) reply.append(parts.getJSONObject(n).optString("text",""));
