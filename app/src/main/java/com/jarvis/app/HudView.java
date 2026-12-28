@@ -52,6 +52,28 @@ public class HudView extends View {
                 line(c,bx,y+r*.45f,bx,y+r*.45f-r*(.15f+.45f*v),j%2==0?cyan:blue,3);
             }
         }
+        // Animated telemetry panels and corner brackets.
+        p.setStyle(Paint.Style.STROKE);
+        for(int side=0;side<2;side++) {
+            float left=side==0?w*.035f:w*.72f, right=side==0?w*.28f:w*.965f;
+            float top=h*.08f, bottom=h*.23f;
+            p.setColor(dim); p.setStrokeWidth(2);
+            c.drawRoundRect(left,top,right,bottom,8,8,p);
+            for(int j=0;j<12;j++) {
+                float bx=left+(right-left)*(j+.5f)/12;
+                float v=(float)(.5+.5*Math.sin(t*2+j*.8+side));
+                line(c,bx,bottom-4,bx,bottom-5-(bottom-top-10)*v, j%3==0?cyan:blue,3);
+            }
+            float cy=h*.79f, cr=Math.min(w*.065f,h*.065f), cx=(left+right)/2;
+            p.setColor(blue); p.setStrokeWidth(2);
+            c.drawCircle(cx,cy,cr,p);
+            p.setColor(cyan); c.drawArc(cx-cr,cy-cr,cx+cr,cy+cr,t*55,230,false,p);
+            line(c,cx-cr*.5f,cy,cx+cr*.5f,cy,cyan,2);
+            line(c,cx,cy-cr*.5f,cx,cy+cr*.5f,cyan,2);
+        }
+        p.setStyle(Paint.Style.FILL);
+        p.setColor(cyan); p.setTextSize(Math.min(w*.035f,18)); p.setTextAlign(Paint.Align.CENTER);
+        c.drawText("J A R V I S  /  HUD",x,h*.055f,p);
         p.setColor(cyan); p.setTextSize(14); p.setTextAlign(Paint.Align.CENTER);
         c.drawText(speaking?"JARVIS • PARLE":"JARVIS • EN VEILLE",x,h-12,p);
         postInvalidateOnAnimation();
