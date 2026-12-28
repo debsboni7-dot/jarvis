@@ -20,6 +20,8 @@ public class MainActivity extends Activity {
     private android.speech.SpeechRecognizer wake;
     private final android.os.Handler wakeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
     private boolean wakeEnabled=false, foreground=false, busy=false;
+    private boolean awaitingCommand=false;
+    private long commandDeadline=0;
     private Button wakeButton;
     private final Runnable restartWake = () -> startWake();
     private void stopWake() {
@@ -51,11 +53,13 @@ public class MainActivity extends Activity {
                 java.util.ArrayList<String> words=b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
                 stopWake();
                 if(words!=null) for(String word:words) {
-                    String lower=word.toLowerCase(Locale.FRENCH);
+                    if(awaitingCommand && android.os.SystemClock.elapsedRealtime()<commandDeadline && !word.trim().isEmpty()) {
+                        awaitingCommand=false; question.setText(word); ask(word); break;
+                    }
                     java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\bjarvis\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(word);
                     if(m.find()) {
                         String command=word.substring(m.end()).replaceFirst("^[\\s,.:;!?-]+","").trim();
-                        if(command.isEmpty()) { answer.setText("JARVIS activé. Dites votre question après « JARVIS » ou appuyez sur Parler."); }
+                        if(command.isEmpty()) { awaitingCommand=true; commandDeadline=android.os.SystemClock.elapsedRealtime()+15000; answer.setText("JARVIS activé. Je vous écoute pendant 15 secondes."); }
                         else { question.setText(command); ask(command); }
                         break;
                     }
@@ -140,7 +144,7 @@ public class MainActivity extends Activity {
         android.view.ViewGroup parent=(android.view.ViewGroup)send.getParent().getParent();
         parent.addView(wakeButton, 1);
         wakeButton.setOnClickListener(v -> {
-            if(wakeEnabled) { wakeEnabled=false; stopWake(); wakeButton.setText("Activer « JARVIS »"); }
+            if(wakeEnabled) { wakeEnabled=false; awaitingCommand=false; stopWake(); wakeButton.setText("Activer « JARVIS »"); }
             else enableWake();
         });
         send.setOnClickListener(v -> ask(question.getText().toString().trim()));
@@ -197,6 +201,7 @@ public class MainActivity extends Activity {
         if (voiceReady && voice != null) voice.speak(raw,TextToSpeech.QUEUE_FLUSH,null,"jarvis");
     }
     private void listen() {
+        stopWake();
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR");
@@ -210,6 +215,7 @@ public class MainActivity extends Activity {
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code,result,data);
+        if (code == 2) scheduleWake();
         if (code == 2 && result == RESULT_OK && data != null) {
             ArrayList<String> words = data.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS);
             if (words != null && !words.isEmpty()) { question.setText(words.get(0)); ask(words.get(0)); }
