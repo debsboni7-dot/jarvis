@@ -87,7 +87,7 @@ public class MainActivity extends Activity {
         if (urls.isEmpty()) {
             answer.append("\nAucune source web vérifiable fournie par Gemini.");
         } else {
-            answer.append("\n\nSources web :").append(links.toString());
+            answer.append("\n\nSources web :"); answer.append(links.toString());
             android.text.util.Linkify.addLinks(answer, android.text.util.Linkify.WEB_URLS);
             answer.setMovementMethod(android.text.method.LinkMovementMethod.getInstance());
         }
