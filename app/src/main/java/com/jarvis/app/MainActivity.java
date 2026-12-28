@@ -37,6 +37,17 @@ public class MainActivity extends Activity {
                 voiceReady = true;
                 voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                     public void onStart(String id) { runOnUiThread(() -> setSpeaking(true)); }
+                    @Override public void onAudioAvailable(String id, byte[] audio) {
+                        // Android TTS commonly returns signed 16-bit PCM.
+                        if (audio == null || audio.length < 2) return;
+                        double sum = 0; int count = 0;
+                        for (int i=0; i+1<audio.length; i+=2) {
+                            short sample = (short)((audio[i]&255) | (audio[i+1]<<8));
+                            double v = sample / 32768.0; sum += v*v; count++;
+                        }
+                        float level = (float)Math.min(1.0, Math.sqrt(sum / Math.max(1,count))*5);
+                        runOnUiThread(() -> { HudView hud=findViewById(R.id.hud); if(hud!=null) hud.setVoiceLevel(level); });
+                    }
                     public void onDone(String id) { runOnUiThread(() -> finishSpeech(id)); }
                     public void onError(String id) { runOnUiThread(() -> { report = null; setSpeaking(false); }); }
                 });
