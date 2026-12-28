@@ -1,0 +1,10 @@
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android" android:orientation="vertical" android:padding="20dp" android:layout_width="match_parent" android:layout_height="match_parent">
+    <TextView android:layout_width="match_parent" android:layout_height="wrap_content" android:text="JARVIS" android:textSize="32sp" android:gravity="center"/>
+    <EditText android:id="@+id/apiKey" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Clé API Gemini (session)" android:inputType="textPassword" android:importantForAutofill="no"/>
+    <EditText android:id="@+id/question" android:layout_width="match_parent" android:layout_height="wrap_content" android:hint="Ta question"/>
+    <Button android:id="@+id/send" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Envoyer"/>
+    <Button android:id="@+id/mic" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Parler"/>
+    <ScrollView android:layout_width="match_parent" android:layout_height="0dp" android:layout_weight="1">
+        <TextView android:id="@+id/answer" android:layout_width="match_parent" android:layout_height="wrap_content" android:text="Prêt." android:textSize="18sp"/>
+    </ScrollView>
+</LinearLayout>
