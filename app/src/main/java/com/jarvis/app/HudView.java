@@ -9,6 +9,11 @@ public class HudView extends View {
     private final Paint p = new Paint(1);
     private final int cyan=0xff50eaff, blue=0xff237cff, dim=0xff164966;
     private boolean speaking=false;
+    private float voiceLevel=0;
+    private long voiceLevelAt=0;
+    public void setVoiceLevel(float level) {
+        voiceLevel=Math.max(0,Math.min(1,level)); voiceLevelAt=SystemClock.uptimeMillis(); postInvalidateOnAnimation();
+    }
     private boolean thinking=false;
     private String reportStep="";
     private int stepIndex=0, stepCount=0;
@@ -71,7 +76,7 @@ public class HudView extends View {
     }
     public void setThinking(boolean value) { thinking=value; postInvalidateOnAnimation(); }
     public HudView(Context c, AttributeSet a) { super(c,a); }
-    public void setSpeaking(boolean value) { speaking=value; postInvalidateOnAnimation(); }
+    public void setSpeaking(boolean value) { speaking=value; if(!value) voiceLevel=0; postInvalidateOnAnimation(); }
     private void line(Canvas c,float x,float y,float X,float Y,int color,float w) {
         p.setColor(color); p.setStrokeWidth(w); c.drawLine(x,y,X,Y,p);
     }
@@ -86,7 +91,8 @@ public class HudView extends View {
         for(float i=0;i<h;i+=24) line(c,0,i,w,i,0xff0b2338,1);
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(dim);
         c.drawRect(5,5,w-5,h-5,p);
-        float pulse=speaking ? (float)(.5+.5*Math.sin(t*13)) : 0;
+        float age=SystemClock.uptimeMillis()-voiceLevelAt;
+        float pulse=speaking ? voiceLevel*Math.max(0,1-age/250f) : 0;
         float reveal=Math.min(1f,(SystemClock.uptimeMillis()-stepStarted)/350f);
         p.setStyle(Paint.Style.FILL);
         p.setShader(new RadialGradient(x,y,r*1.45f,0xff126681,0xff061323,Shader.TileMode.CLAMP));
