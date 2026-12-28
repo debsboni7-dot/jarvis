@@ -43,7 +43,7 @@ public class HudView extends View {
             boolean active=i==Math.min(n-1,stepIndex);
             int col=active?cyan:blue;
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(col);
-            float wobble=active?(float)Math.sin(t*5)*4:0;
+            float wobble=active?(float)Math.sin(t*5)*Math.min(4,rad*.08f):0;
             if(active) { p.setStyle(Paint.Style.STROKE); p.setColor(cyan); p.setStrokeWidth(2); c.drawCircle(cx,cy,rad*1.25f+wobble,p); }
             if("wave".equals(visualType)) {
                 Path wave=new Path();
@@ -115,6 +115,8 @@ public class HudView extends View {
         c.drawArc(x-r2,y-r2,x+r2,y+r2,-t*25,95,false,p);
         p.setStyle(Paint.Style.FILL); p.setColor(0x6050eaff);
         c.drawCircle(x,y,r*(.065f+.025f*pulse),p);
+        // Show the subject-specific diagram only while a report is active.
+        if(nodes!=null && nodes.length()>0) diagram(c,w,h,t);
         if(!standby && stepCount>0) {
             p.setColor(0xe0081d32);
             c.drawRoundRect(w*.04f,h*.88f,w*.96f,h*.98f,8,8,p);
