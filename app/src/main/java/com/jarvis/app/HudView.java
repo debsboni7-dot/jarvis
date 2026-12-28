@@ -12,8 +12,9 @@ public class HudView extends View {
     private boolean thinking=false;
     private String reportStep="";
     private int stepIndex=0, stepCount=0;
+    private long stepStarted=0;
     public void setReport(String text, int index, int count) {
-        reportStep=text; stepIndex=index; stepCount=count; postInvalidateOnAnimation();
+        reportStep=text; stepIndex=index; stepCount=count; stepStarted=SystemClock.uptimeMillis(); postInvalidateOnAnimation();
     }
     public void setThinking(boolean value) { thinking=value; postInvalidateOnAnimation(); }
     public HudView(Context c, AttributeSet a) { super(c,a); }
@@ -33,6 +34,7 @@ public class HudView extends View {
         p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(dim);
         c.drawRect(5,5,w-5,h-5,p);
         float pulse=speaking ? (float)(.5+.5*Math.sin(t*13)) : 0;
+        float reveal=Math.min(1f,(SystemClock.uptimeMillis()-stepStarted)/350f);
         p.setStyle(Paint.Style.FILL);
         p.setShader(new RadialGradient(x,y,r*1.45f,0xff126681,0xff061323,Shader.TileMode.CLAMP));
         c.drawCircle(x,y,r*1.45f,p); p.setShader(null);
@@ -91,7 +93,8 @@ public class HudView extends View {
             p.setTextSize(Math.min(w*.04f,22));
             String label=(stepIndex+1)+"/"+stepCount+"  "+reportStep;
             if (p.measureText(label)>w*.84f) p.setTextSize(p.getTextSize()*w*.84f/p.measureText(label));
-            c.drawText(label,x,top+(h*.09f+p.getTextSize())/2,p);
+            p.setAlpha((int)(100+155*reveal));
+            c.drawText(label,x,top+(h*.09f+p.getTextSize())/2+(1-reveal)*8,p); p.setAlpha(255);
             line(c,w*.08f,h*.975f,w*.08f+w*.84f*(stepIndex+1)/stepCount,h*.975f,cyan,3);
         }
         postInvalidateOnAnimation();
