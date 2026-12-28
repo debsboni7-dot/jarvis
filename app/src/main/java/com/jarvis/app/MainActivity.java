@@ -109,6 +109,7 @@ public class MainActivity extends Activity {
         String api = key.getText().toString().trim();
         if (api.isEmpty() || prompt.isEmpty()) { answer.setText("Ajoute une clé API et une question."); return; }
         send.setEnabled(false); answer.setText("Réflexion...");
+        ((HudView)findViewById(R.id.hud)).setThinking(true);
         new Thread(() -> {
             HttpURLConnection c = null;
             try {
@@ -131,10 +132,10 @@ public class MainActivity extends Activity {
                 StringBuilder reply = new StringBuilder();
                 for (int n=0;n<parts.length();n++) reply.append(parts.getJSONObject(n).optString("text",""));
                 String result = reply.toString();
-                runOnUiThread(() -> { send.setEnabled(true); answer.setText(result); if (voiceReady && voice != null) voice.speak(result,TextToSpeech.QUEUE_FLUSH,null,"jarvis"); });
+                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); answer.setText(result); if (voiceReady && voice != null) voice.speak(result,TextToSpeech.QUEUE_FLUSH,null,"jarvis"); });
             } catch (Exception e) {
                 String error = e instanceof IOException && e.getMessage()!=null && e.getMessage().startsWith("Erreur Gemini") ? e.getMessage() : "Erreur de connexion ou de réponse Gemini.";
-                runOnUiThread(() -> { send.setEnabled(true); answer.setText(error); });
+                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); answer.setText(error); });
             } finally { if (c != null) c.disconnect(); }
         }).start();
     }
