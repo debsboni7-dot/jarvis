@@ -75,6 +75,10 @@ public class MainActivity extends Activity {
             String json = raw.trim().replaceFirst("^\u0060\u0060\u0060(?:json)?\\s*", "").replaceFirst("\\s*\u0060\u0060\u0060$", "");
             JSONObject obj = new JSONObject(json);
             JSONArray steps = obj.optJSONArray("steps");
+            JSONObject visual = obj.optJSONObject("visual");
+            HudView hud = findViewById(R.id.hud);
+            if (visual != null) hud.setVisual(visual.optString("type","flow"), visual.optString("title","Rapport"), visual.optJSONArray("nodes"));
+            else hud.setVisual("flow","Rapport",null);
             if (steps != null && steps.length() > 0) {
                 StringBuilder text = new StringBuilder();
                 for (int i=0; i<steps.length(); i++) {
@@ -157,7 +161,7 @@ public class MainActivity extends Activity {
                 c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(60000);
                 c.setRequestProperty("Content-Type","application/json");
                 c.setRequestProperty("x-goog-api-key",api); c.setDoOutput(true);
-                String instruction = "Réponds en français sous forme JSON uniquement : {\"steps\":[{\"display\":\"texte court à afficher\",\"voice\":\"phrase à prononcer\"}]}. Pour un calcul, présente les opérations successives puis le résultat final, avec les expressions et nombres dans display. Pour les autres demandes, fais des étapes courtes et pertinentes. Ne fournis pas de raisonnement interne privé ; seulement les étapes de calcul ou les faits utiles. Demande : ";
+                String instruction = "Ajoute au JSON un objet visual avec type, title et nodes (tableau de 1 a 5 libelles courts). Types : cell (biologie), molecule (chimie), orbit (astronomie), wave (ondes), geometry (geometrie), timeline (histoire), flow (processus general). Schema pedagogique simplifie adapte au sujet. Reponds en français sous forme JSON uniquement : {\"steps\":[{\"display\":\"texte court à afficher\",\"voice\":\"phrase à prononcer\"}]}. Pour un calcul, présente les opérations successives puis le résultat final, avec les expressions et nombres dans display. Pour les autres demandes, fais des étapes courtes et pertinentes. Ne fournis pas de raisonnement interne privé ; seulement les étapes de calcul ou les faits utiles. Demande : ";
                 JSONObject part = new JSONObject().put("text",instruction + prompt);
                 JSONObject content = new JSONObject().put("parts",new JSONArray().put(part));
                 JSONObject body = new JSONObject().put("contents",new JSONArray().put(content));
