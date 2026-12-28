@@ -38,6 +38,7 @@ public class MainActivity extends Activity {
             wakeHandler.postDelayed(resumeWake,1000);
     }
     private void handleWake(String command){
+        stopService(new Intent(this,WakeService.class));
         if(!wakeEnabled || busy || speakingNow) return;
         ((HudView)findViewById(R.id.hud)).setStandby(false);
         if(command==null || command.trim().isEmpty()) {
@@ -52,6 +53,7 @@ public class MainActivity extends Activity {
         wakeEnabled=true; wakeButton.setText("Désactiver « JARVIS »"); startWakeService();
     }
     @Override protected void onResume(){ super.onResume(); foreground=true;
+        if(WakeService.WAKE.equals(getIntent().getAction())) { wakeEnabled=true; wakeButton.setText("Désactiver « JARVIS »"); String cmd=getIntent().getStringExtra("command"); getIntent().setAction(null); handleWake(cmd); }
         if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,new android.content.IntentFilter(WakeService.WAKE),android.content.Context.RECEIVER_NOT_EXPORTED);
         else registerReceiver(receiver,new android.content.IntentFilter(WakeService.WAKE));
         scheduleWake();
@@ -181,7 +183,7 @@ public class MainActivity extends Activity {
         if (voiceReady && voice != null) voice.speak(raw,TextToSpeech.QUEUE_FLUSH,null,"jarvis");
     }
     private void listen() {
-        stopWake();
+        stopWake(); stopService(new Intent(this,WakeService.class));
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
         i.putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR");
@@ -239,10 +241,10 @@ public class MainActivity extends Activity {
         return best;
     }
     private void ask(String prompt) {
-        stopWake();
+        stopWake(); stopService(new Intent(this,WakeService.class));
         ((HudView)findViewById(R.id.hud)).setStandby(false);
         String api = key.getText().toString().trim();
-        if (api.isEmpty() || prompt.isEmpty()) { answer.setText("Ajoute une clé API et une question."); return; }
+        if (api.isEmpty() || prompt.isEmpty()) { answer.setText("Ajoute une clé API et une question."); scheduleWake(); return; }
         busy=true; send.setEnabled(false); answer.setText("Réflexion...");
         ((HudView)findViewById(R.id.hud)).setThinking(true);
         new Thread(() -> {
@@ -276,5 +278,5 @@ public class MainActivity extends Activity {
             } finally { if (c != null) c.disconnect(); }
         }).start();
     }
-    @Override protected void onDestroy() { wakeEnabled=false; stopWake(); if (voice != null) { voice.stop(); voice.shutdown(); voice = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { stopWake(); if (voice != null) { voice.stop(); voice.shutdown(); voice = null; } super.onDestroy(); }
 }
