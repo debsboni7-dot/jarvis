@@ -21,6 +21,9 @@ public class MainActivity extends Activity {
     private TextToSpeech voice;
     private boolean voiceReady = false;
     private Button send;
+    private JSONArray report;
+    private int reportIndex;
+    private String reportId;
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         setContentView(R.layout.activity_main);
@@ -34,8 +37,8 @@ public class MainActivity extends Activity {
                 voiceReady = true;
                 voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
                     public void onStart(String id) { runOnUiThread(() -> setSpeaking(true)); }
-                    public void onDone(String id) { runOnUiThread(() -> setSpeaking(false)); }
-                    public void onError(String id) { runOnUiThread(() -> setSpeaking(false)); }
+                    public void onDone(String id) { runOnUiThread(() -> finishSpeech(id)); }
+                    public void onError(String id) { runOnUiThread(() -> { report = null; setSpeaking(false); }); }
                 });
             }
         });
@@ -49,6 +52,43 @@ public class MainActivity extends Activity {
     private void setSpeaking(boolean value) {
         HudView hud = findViewById(R.id.hud);
         if (hud != null) hud.setSpeaking(value);
+    }
+    private void finishSpeech(String id) {
+        if (report == null || !id.equals(reportId)) { setSpeaking(false); return; }
+        reportIndex++;
+        if (reportIndex < report.length()) { speakStep(); }
+        else { report = null; setSpeaking(false); }
+    }
+    private void speakStep() {
+        if (report == null || reportIndex >= report.length()) return;
+        JSONObject step = report.optJSONObject(reportIndex);
+        if (step == null) { report = null; setSpeaking(false); return; }
+        String spoken = step.optString("voice", step.optString("display"));
+        String display = step.optString("display", spoken);
+        HudView hud = findViewById(R.id.hud);
+        hud.setReport(display, reportIndex, report.length());
+        reportId = "report-" + reportIndex;
+        voice.speak(spoken, TextToSpeech.QUEUE_FLUSH, null, reportId);
+    }
+    private void present(String raw) {
+        try {
+            String json = raw.trim().replaceFirst("^\u0060\u0060\u0060(?:json)?\\s*", "").replaceFirst("\\s*\u0060\u0060\u0060$", "");
+            JSONObject obj = new JSONObject(json);
+            JSONArray steps = obj.optJSONArray("steps");
+            if (steps != null && steps.length() > 0) {
+                StringBuilder text = new StringBuilder();
+                for (int i=0; i<steps.length(); i++) {
+                    JSONObject step = steps.optJSONObject(i);
+                    if (step != null) text.append(step.optString("display")).append("\n");
+                }
+                answer.setText(text.toString().trim());
+                if (voiceReady && voice != null) { report = steps; reportIndex = 0; speakStep(); }
+                else if (steps.length()>0) ((HudView)findViewById(R.id.hud)).setReport(steps.optJSONObject(steps.length()-1).optString("display"), steps.length()-1, steps.length());
+                return;
+            }
+        } catch (Exception ignored) {}
+        answer.setText(raw);
+        if (voiceReady && voice != null) voice.speak(raw,TextToSpeech.QUEUE_FLUSH,null,"jarvis");
     }
     private void listen() {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
@@ -117,7 +157,8 @@ public class MainActivity extends Activity {
                 c.setRequestMethod("POST"); c.setConnectTimeout(15000); c.setReadTimeout(60000);
                 c.setRequestProperty("Content-Type","application/json");
                 c.setRequestProperty("x-goog-api-key",api); c.setDoOutput(true);
-                JSONObject part = new JSONObject().put("text",prompt);
+                String instruction = "Réponds en français sous forme JSON uniquement : {\"steps\":[{\"display\":\"texte court à afficher\",\"voice\":\"phrase à prononcer\"}]}. Pour un calcul, présente les opérations successives puis le résultat final, avec les expressions et nombres dans display. Pour les autres demandes, fais des étapes courtes et pertinentes. Ne fournis pas de raisonnement interne privé ; seulement les étapes de calcul ou les faits utiles. Demande : ";
+                JSONObject part = new JSONObject().put("text",instruction + prompt);
                 JSONObject content = new JSONObject().put("parts",new JSONArray().put(part));
                 JSONObject body = new JSONObject().put("contents",new JSONArray().put(content));
                 try (OutputStream out = c.getOutputStream()) { out.write(body.toString().getBytes("UTF-8")); }
@@ -132,7 +173,7 @@ public class MainActivity extends Activity {
                 StringBuilder reply = new StringBuilder();
                 for (int n=0;n<parts.length();n++) reply.append(parts.getJSONObject(n).optString("text",""));
                 String result = reply.toString();
-                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); answer.setText(result); if (voiceReady && voice != null) voice.speak(result,TextToSpeech.QUEUE_FLUSH,null,"jarvis"); });
+                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); present(result); });
             } catch (Exception e) {
                 String error = e instanceof IOException && e.getMessage()!=null && e.getMessage().startsWith("Erreur Gemini") ? e.getMessage() : "Erreur de connexion ou de réponse Gemini.";
                 runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); answer.setText(error); });
