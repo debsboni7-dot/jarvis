@@ -9,6 +9,8 @@ public class HudView extends View {
     private final Paint p = new Paint(1);
     private final int cyan=0xff50eaff, blue=0xff237cff, dim=0xff164966;
     private boolean speaking=false;
+    private boolean standby=true;
+    public void setStandby(boolean value) { standby=value; invalidate(); }
     private float voiceLevel=0;
     private long voiceLevelAt=0;
     public void setVoiceLevel(float level) {
@@ -83,8 +85,9 @@ public class HudView extends View {
     @Override protected void onDraw(Canvas c) {
         super.onDraw(c);
         float w=getWidth(), h=getHeight(), x=w/2, y=h/2;
-        float t=(SystemClock.uptimeMillis()%100000)/1000f;
+        float t=standby?0f:(SystemClock.uptimeMillis()%100000)/1000f;
         float r=Math.min(w*.23f,h*.37f);
+        if(standby) { android.graphics.ColorMatrix cm=new android.graphics.ColorMatrix(); cm.setSaturation(0); p.setColorFilter(new android.graphics.ColorMatrixColorFilter(cm)); } else p.setColorFilter(null);
         p.setStyle(Paint.Style.FILL);
         p.setColor(0xff061323); c.drawRect(0,0,w,h,p);
         for(float i=0;i<w;i+=24) line(c,i,0,i,h,0xff0b2338,1);
@@ -93,7 +96,7 @@ public class HudView extends View {
         c.drawRect(5,5,w-5,h-5,p);
         float age=SystemClock.uptimeMillis()-voiceLevelAt;
         float pulse=speaking ? voiceLevel*Math.max(0,1-age/250f) : 0;
-        float reveal=Math.min(1f,(SystemClock.uptimeMillis()-stepStarted)/350f);
+        float reveal=standby?1f:Math.min(1f,(SystemClock.uptimeMillis()-stepStarted)/350f);
         p.setStyle(Paint.Style.FILL);
         p.setShader(new RadialGradient(x,y,r*1.45f,0xff126681,0xff061323,Shader.TileMode.CLAMP));
         c.drawCircle(x,y,r*1.45f,p); p.setShader(null);
@@ -115,7 +118,7 @@ public class HudView extends View {
         for(int side=0;side<2;side++) {
             float sx=side==0?w*.08f:w*.76f;
             for(int j=0;j<7;j++) {
-                float v=(float)(.5+.5*Math.sin(t*2+j*1.7));
+                float v=standby?.25f:(float)(.5+.5*Math.sin(t*2+j*1.7));
                 float bx=sx+j*w*.023f;
                 line(c,bx,y+r*.45f,bx,y+r*.45f-r*(.15f+.45f*v),j%2==0?cyan:blue,3);
             }
@@ -129,7 +132,7 @@ public class HudView extends View {
             c.drawRoundRect(left,top,right,bottom,8,8,p);
             for(int j=0;j<12;j++) {
                 float bx=left+(right-left)*(j+.5f)/12;
-                float v=(float)(.5+.5*Math.sin(t*2+j*.8+side));
+                float v=standby?.25f:(float)(.5+.5*Math.sin(t*2+j*.8+side));
                 line(c,bx,bottom-4,bx,bottom-5-(bottom-top-10)*v, j%3==0?cyan:blue,3);
             }
             float cy=h*.79f, cr=Math.min(w*.065f,h*.065f), cx=(left+right)/2;
@@ -144,8 +147,8 @@ public class HudView extends View {
         c.drawText("J A R V I S  /  HUD",x,h*.055f,p);
         p.setColor(cyan); p.setTextSize(14); p.setTextAlign(Paint.Align.CENTER);
         c.drawText(speaking?"JARVIS • PARLE":thinking?"JARVIS • REFLEXION":"JARVIS • EN VEILLE",x,h-12,p);
-        diagram(c,w,h,t);
-        if (stepCount > 0) {
+        if(!standby) diagram(c,w,h,t);
+        if (!standby && stepCount > 0) {
             float top=h*.88f;
             p.setStyle(Paint.Style.FILL); p.setColor(0xff081d32);
             c.drawRoundRect(w*.06f,top,w*.94f,h*.97f,8,8,p);
@@ -157,6 +160,7 @@ public class HudView extends View {
             c.drawText(label,x,top+(h*.09f+p.getTextSize())/2+(1-reveal)*8,p); p.setAlpha(255);
             line(c,w*.08f,h*.975f,w*.08f+w*.84f*(stepIndex+1)/stepCount,h*.975f,cyan,3);
         }
-        postInvalidateOnAnimation();
+        p.setColorFilter(null);
+        if(!standby) postInvalidateOnAnimation();
     }
 }
