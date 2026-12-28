@@ -17,69 +17,49 @@ import org.json.*;
 
 public class MainActivity extends Activity {
     private EditText key, question;
-    private android.speech.SpeechRecognizer wake;
-    private final android.os.Handler wakeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
-    private boolean wakeEnabled=false, foreground=false, busy=false;
-    private boolean awaitingCommand=false;
-    private long commandDeadline=0;
+    private boolean wakeEnabled=false, foreground=false, busy=false, speakingNow=false;
     private Button wakeButton;
-    private final Runnable restartWake = () -> startWake();
-    private void stopWake() {
-        wakeHandler.removeCallbacks(restartWake);
-        if(wake!=null) { wake.cancel(); wake.destroy(); wake=null; }
+    private final android.os.Handler wakeHandler=new android.os.Handler(android.os.Looper.getMainLooper());
+    private final Runnable resumeWake=()->startWakeService();
+    private final android.content.BroadcastReceiver receiver=new android.content.BroadcastReceiver(){
+        public void onReceive(android.content.Context c,Intent i){ handleWake(i.getStringExtra("command")); }
+    };
+    private void startWakeService(){
+        if(!wakeEnabled || !foreground || busy || speakingNow || report!=null) return;
+        Intent i=new Intent(this,WakeService.class);
+        try { if(android.os.Build.VERSION.SDK_INT>=26) startForegroundService(i); else startService(i); }
+        catch(Exception e){ wakeEnabled=false; wakeButton.setText("Écoute indisponible"); }
+        HudView hud=findViewById(R.id.hud); if(hud!=null) hud.setStandby(true);
     }
-    private void scheduleWake() {
-        wakeHandler.removeCallbacks(restartWake);
-        if(wakeEnabled && foreground && !busy && report==null && !speakingNow)
-            wakeHandler.postDelayed(restartWake, 1200);
+    private void stopWake(){ wakeHandler.removeCallbacks(resumeWake); }
+    private void scheduleWake(){
+        wakeHandler.removeCallbacks(resumeWake);
+        if(wakeEnabled && foreground && !busy && !speakingNow && report==null)
+            wakeHandler.postDelayed(resumeWake,1000);
     }
-    private boolean speakingNow=false;
-    private void startWake() {
-        if(!wakeEnabled || !foreground || busy || report!=null || speakingNow || wake!=null) return;
-        if(!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
-            wakeEnabled=false; wakeButton.setText("Écoute indisponible"); return;
+    private void handleWake(String command){
+        if(!wakeEnabled || busy || speakingNow) return;
+        ((HudView)findViewById(R.id.hud)).setStandby(false);
+        if(command==null || command.trim().isEmpty()) {
+            answer.setText("JARVIS activé. Dites votre question.");
+            listen();
+        } else { question.setText(command); ask(command); }
+    }
+    private void enableWake(){
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED){
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO},7); return;
         }
-        wake=android.speech.SpeechRecognizer.createSpeechRecognizer(this);
-        wake.setRecognitionListener(new android.speech.RecognitionListener() {
-            public void onReadyForSpeech(Bundle b) {}
-            public void onBeginningOfSpeech() {}
-            public void onRmsChanged(float v) {}
-            public void onBufferReceived(byte[] b) {}
-            public void onEndOfSpeech() {}
-            public void onPartialResults(Bundle b) {}
-            public void onEvent(int t,Bundle b) {}
-            public void onError(int e) { stopWake(); scheduleWake(); }
-            public void onResults(Bundle b) {
-                java.util.ArrayList<String> words=b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
-                stopWake();
-                if(words!=null) for(String word:words) {
-                    if(awaitingCommand && android.os.SystemClock.elapsedRealtime()<commandDeadline && !word.trim().isEmpty()) {
-                        awaitingCommand=false; question.setText(word); ask(word); break;
-                    }
-                    java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\bjarvis\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(word);
-                    if(m.find()) {
-                        String command=word.substring(m.end()).replaceFirst("^[\\s,.:;!?-]+","").trim();
-                        if(command.isEmpty()) { awaitingCommand=true; commandDeadline=android.os.SystemClock.elapsedRealtime()+15000; answer.setText("JARVIS activé. Je vous écoute pendant 15 secondes."); }
-                        else { question.setText(command); ask(command); }
-                        break;
-                    }
-                }
-                scheduleWake();
-            }
-        });
-        Intent i=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
-        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
-        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,"fr-FR");
-        try { wake.startListening(i); } catch(Exception e) { stopWake(); scheduleWake(); }
+        wakeEnabled=true; wakeButton.setText("Désactiver « JARVIS »"); startWakeService();
     }
-    private void enableWake() {
-        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7); return;
-        }
-        wakeEnabled=true; wakeButton.setText("Désactiver « JARVIS »"); startWake();
+    @Override protected void onResume(){ super.onResume(); foreground=true;
+        if(android.os.Build.VERSION.SDK_INT>=33) registerReceiver(receiver,new android.content.IntentFilter(WakeService.WAKE),android.content.Context.RECEIVER_NOT_EXPORTED);
+        else registerReceiver(receiver,new android.content.IntentFilter(WakeService.WAKE));
+        scheduleWake();
     }
-    @Override protected void onResume() { super.onResume(); foreground=true; scheduleWake(); }
-    @Override protected void onPause() { foreground=false; stopWake(); super.onPause(); }
+    @Override protected void onPause(){ foreground=false; stopWake(); unregisterReceiver(receiver); super.onPause(); }
+    @Override protected void onNewIntent(Intent i){ super.onNewIntent(i); setIntent(i);
+        if(WakeService.WAKE.equals(i.getAction())) { wakeEnabled=true; wakeButton.setText("Désactiver « JARVIS »"); handleWake(i.getStringExtra("command")); i.setAction(null); }
+    }
     private TextView answer;
     private TextToSpeech voice;
     private boolean voiceReady = false;
@@ -144,7 +124,7 @@ public class MainActivity extends Activity {
         android.view.ViewGroup parent=(android.view.ViewGroup)send.getParent().getParent();
         parent.addView(wakeButton, 1);
         wakeButton.setOnClickListener(v -> {
-            if(wakeEnabled) { wakeEnabled=false; awaitingCommand=false; stopWake(); wakeButton.setText("Activer « JARVIS »"); }
+            if(wakeEnabled) { wakeEnabled=false; stopWake(); stopService(new Intent(this,WakeService.class)); ((HudView)findViewById(R.id.hud)).setStandby(false); wakeButton.setText("Activer « JARVIS »"); }
             else enableWake();
         });
         send.setOnClickListener(v -> ask(question.getText().toString().trim()));
@@ -260,6 +240,7 @@ public class MainActivity extends Activity {
     }
     private void ask(String prompt) {
         stopWake();
+        ((HudView)findViewById(R.id.hud)).setStandby(false);
         String api = key.getText().toString().trim();
         if (api.isEmpty() || prompt.isEmpty()) { answer.setText("Ajoute une clé API et une question."); return; }
         busy=true; send.setEnabled(false); answer.setText("Réflexion...");
