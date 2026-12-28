@@ -17,6 +17,65 @@ import org.json.*;
 
 public class MainActivity extends Activity {
     private EditText key, question;
+    private android.speech.SpeechRecognizer wake;
+    private final android.os.Handler wakeHandler = new android.os.Handler(android.os.Looper.getMainLooper());
+    private boolean wakeEnabled=false, foreground=false, busy=false;
+    private Button wakeButton;
+    private final Runnable restartWake = () -> startWake();
+    private void stopWake() {
+        wakeHandler.removeCallbacks(restartWake);
+        if(wake!=null) { wake.cancel(); wake.destroy(); wake=null; }
+    }
+    private void scheduleWake() {
+        wakeHandler.removeCallbacks(restartWake);
+        if(wakeEnabled && foreground && !busy && report==null && !speakingNow)
+            wakeHandler.postDelayed(restartWake, 1200);
+    }
+    private boolean speakingNow=false;
+    private void startWake() {
+        if(!wakeEnabled || !foreground || busy || report!=null || speakingNow || wake!=null) return;
+        if(!android.speech.SpeechRecognizer.isRecognitionAvailable(this)) {
+            wakeEnabled=false; wakeButton.setText("Écoute indisponible"); return;
+        }
+        wake=android.speech.SpeechRecognizer.createSpeechRecognizer(this);
+        wake.setRecognitionListener(new android.speech.RecognitionListener() {
+            public void onReadyForSpeech(Bundle b) {}
+            public void onBeginningOfSpeech() {}
+            public void onRmsChanged(float v) {}
+            public void onBufferReceived(byte[] b) {}
+            public void onEndOfSpeech() {}
+            public void onPartialResults(Bundle b) {}
+            public void onEvent(int t,Bundle b) {}
+            public void onError(int e) { stopWake(); scheduleWake(); }
+            public void onResults(Bundle b) {
+                java.util.ArrayList<String> words=b.getStringArrayList(android.speech.SpeechRecognizer.RESULTS_RECOGNITION);
+                stopWake();
+                if(words!=null) for(String word:words) {
+                    String lower=word.toLowerCase(Locale.FRENCH);
+                    java.util.regex.Matcher m=java.util.regex.Pattern.compile("\\bjarvis\\b",java.util.regex.Pattern.CASE_INSENSITIVE).matcher(word);
+                    if(m.find()) {
+                        String command=word.substring(m.end()).replaceFirst("^[\\s,.:;!?-]+","").trim();
+                        if(command.isEmpty()) { answer.setText("JARVIS activé. Dites votre question après « JARVIS » ou appuyez sur Parler."); }
+                        else { question.setText(command); ask(command); }
+                        break;
+                    }
+                }
+                scheduleWake();
+            }
+        });
+        Intent i=new Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL,android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM);
+        i.putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE,"fr-FR");
+        try { wake.startListening(i); } catch(Exception e) { stopWake(); scheduleWake(); }
+    }
+    private void enableWake() {
+        if(checkSelfPermission(Manifest.permission.RECORD_AUDIO)!=PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 7); return;
+        }
+        wakeEnabled=true; wakeButton.setText("Désactiver « JARVIS »"); startWake();
+    }
+    @Override protected void onResume() { super.onResume(); foreground=true; scheduleWake(); }
+    @Override protected void onPause() { foreground=false; stopWake(); super.onPause(); }
     private TextView answer;
     private TextToSpeech voice;
     private boolean voiceReady = false;
@@ -76,6 +135,14 @@ public class MainActivity extends Activity {
                 });
             }
         });
+        wakeButton=new Button(this);
+        wakeButton.setText("Activer « JARVIS »");
+        android.view.ViewGroup parent=(android.view.ViewGroup)send.getParent().getParent();
+        parent.addView(wakeButton, 1);
+        wakeButton.setOnClickListener(v -> {
+            if(wakeEnabled) { wakeEnabled=false; stopWake(); wakeButton.setText("Activer « JARVIS »"); }
+            else enableWake();
+        });
         send.setOnClickListener(v -> ask(question.getText().toString().trim()));
         findViewById(R.id.mic).setOnClickListener(v -> {
             if (checkSelfPermission(Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED)
@@ -84,6 +151,7 @@ public class MainActivity extends Activity {
         });
     }
     private void setSpeaking(boolean value) {
+        speakingNow=value; if(value) stopWake(); else scheduleWake();
         HudView hud = findViewById(R.id.hud);
         if (hud != null) hud.setSpeaking(value);
     }
@@ -138,6 +206,7 @@ public class MainActivity extends Activity {
     @Override public void onRequestPermissionsResult(int code, String[] p, int[] g) {
         super.onRequestPermissionsResult(code,p,g);
         if (code == 1 && g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) listen();
+        if (code == 7 && g.length > 0 && g[0] == PackageManager.PERMISSION_GRANTED) enableWake();
     }
     @Override protected void onActivityResult(int code, int result, Intent data) {
         super.onActivityResult(code,result,data);
@@ -184,9 +253,10 @@ public class MainActivity extends Activity {
         return best;
     }
     private void ask(String prompt) {
+        stopWake();
         String api = key.getText().toString().trim();
         if (api.isEmpty() || prompt.isEmpty()) { answer.setText("Ajoute une clé API et une question."); return; }
-        send.setEnabled(false); answer.setText("Réflexion...");
+        busy=true; send.setEnabled(false); answer.setText("Réflexion...");
         ((HudView)findViewById(R.id.hud)).setThinking(true);
         new Thread(() -> {
             HttpURLConnection c = null;
@@ -212,12 +282,12 @@ public class MainActivity extends Activity {
                 StringBuilder reply = new StringBuilder();
                 for (int n=0;n<parts.length();n++) reply.append(parts.getJSONObject(n).optString("text",""));
                 String result = reply.toString();
-                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); present(result); showSources(candidate); });
+                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); busy=false; send.setEnabled(true); present(result); showSources(candidate); scheduleWake(); });
             } catch (Exception e) {
                 String error = e instanceof IOException && e.getMessage()!=null && e.getMessage().startsWith("Erreur Gemini") ? e.getMessage() : "Erreur de connexion ou de réponse Gemini.";
-                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); send.setEnabled(true); answer.setText(error); });
+                runOnUiThread(() -> { ((HudView)findViewById(R.id.hud)).setThinking(false); busy=false; send.setEnabled(true); answer.setText(error); scheduleWake(); });
             } finally { if (c != null) c.disconnect(); }
         }).start();
     }
-    @Override protected void onDestroy() { if (voice != null) { voice.stop(); voice.shutdown(); voice = null; } super.onDestroy(); }
+    @Override protected void onDestroy() { wakeEnabled=false; stopWake(); if (voice != null) { voice.stop(); voice.shutdown(); voice = null; } super.onDestroy(); }
 }
