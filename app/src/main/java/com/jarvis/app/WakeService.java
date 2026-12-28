@@ -23,7 +23,7 @@ public class WakeService extends Service {
     }
     public int onStartCommand(Intent i,int flags,int id){
         if(i!=null && "stop".equals(i.getAction())) { stopSelf(); return START_NOT_STICKY; }
-        startForeground(42,notification(false)); running=true; handler.removeCallbacks(restart); listen(); return START_NOT_STICKY;
+        startForeground(42,notification(false)); waiting=false; nm.cancel(43); running=true; handler.removeCallbacks(restart); listen(); return START_NOT_STICKY;
     }
     private void clear(){ if(rec!=null){ SpeechRecognizer old=rec; rec=null; old.cancel(); old.destroy(); } }
     private void again(){ if(running && !waiting){ handler.removeCallbacks(restart); handler.postDelayed(restart,1800); } }
