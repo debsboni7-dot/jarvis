@@ -37,14 +37,22 @@ public class HudView extends View {
             int col=active?cyan:blue;
             p.setStyle(Paint.Style.STROKE); p.setStrokeWidth(2); p.setColor(col);
             float wobble=active?(float)Math.sin(t*5)*2:0;
-            if("timeline".equals(visualType)) {
+            if("wave".equals(visualType)) {
+                Path wave=new Path();
+                for(int j=0;j<=40;j++) {
+                    float xx=cx-rad+2*rad*j/40f;
+                    float yy=cy+(float)Math.sin(j*.35-t*3)*rad*.6f;
+                    if(j==0) wave.moveTo(xx,yy); else wave.lineTo(xx,yy);
+                }
+                c.drawPath(wave,p);
+            } else if("timeline".equals(visualType)) {
                 c.drawCircle(cx,cy,rad*.45f+wobble,p);
             } else if("geometry".equals(visualType)) {
                 Path shape=new Path(); shape.moveTo(cx,cy-rad); shape.lineTo(cx+rad,cy+rad*.7f); shape.lineTo(cx-rad,cy+rad*.7f); shape.close(); c.drawPath(shape,p);
             } else if("molecule".equals(visualType) || "cell".equals(visualType)) {
                 c.drawCircle(cx,cy,rad+wobble,p); c.drawCircle(cx,cy,rad*.36f,p);
                 for(int j=0;j<4;j++) { double ang=j*Math.PI/2+t*.4; c.drawCircle(cx+(float)Math.cos(ang)*rad*.65f,cy+(float)Math.sin(ang)*rad*.65f,rad*.12f,p); }
-            } else if("orbit".equals(visualType) || "wave".equals(visualType)) {
+            } else if("orbit".equals(visualType)) {
                 c.drawCircle(cx,cy,rad,p); c.drawCircle(cx+(float)Math.cos(t)*rad*.7f,cy+(float)Math.sin(t)*rad*.7f,rad*.18f,p);
             } else {
                 c.drawRoundRect(cx-rad,cy-rad*.7f,cx+rad,cy+rad*.7f,8,8,p);
