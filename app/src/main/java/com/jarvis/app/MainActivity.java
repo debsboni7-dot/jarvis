@@ -32,6 +32,11 @@ public class MainActivity extends Activity {
             if (status == TextToSpeech.SUCCESS) {
                 voice.setLanguage(Locale.FRENCH);
                 voiceReady = true;
+                voice.setOnUtteranceProgressListener(new android.speech.tts.UtteranceProgressListener() {
+                    public void onStart(String id) { runOnUiThread(() -> setSpeaking(true)); }
+                    public void onDone(String id) { runOnUiThread(() -> setSpeaking(false)); }
+                    public void onError(String id) { runOnUiThread(() -> setSpeaking(false)); }
+                });
             }
         });
         send.setOnClickListener(v -> ask(question.getText().toString().trim()));
@@ -40,6 +45,10 @@ public class MainActivity extends Activity {
                 requestPermissions(new String[]{Manifest.permission.RECORD_AUDIO}, 1);
             else listen();
         });
+    }
+    private void setSpeaking(boolean value) {
+        HudView hud = findViewById(R.id.hud);
+        if (hud != null) hud.setSpeaking(value);
     }
     private void listen() {
         Intent i = new Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH);
